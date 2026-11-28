@@ -96,6 +96,23 @@ def test_consumer_rejects_bad_messages_without_committing(msg: Message) -> None:
     assert client.committed == []
 
 
+class TopicError:
+    def code(self) -> int:
+        return 3
+
+    def __str__(self) -> str:
+        return "Subscribed topic not available: events"
+
+
+def test_consumer_waits_when_topic_does_not_exist_yet() -> None:
+    client = Consumer([Message(None, error=TopicError())])
+    store = Store()
+
+    assert not KafkaEventConsumer(client, store).consume_one()
+    assert store.records == []
+    assert client.committed == []
+
+
 def test_consumer_does_not_commit_when_store_fails() -> None:
     msg = Message(valid_payload())
     client = Consumer([msg])
