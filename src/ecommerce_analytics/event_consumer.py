@@ -9,6 +9,10 @@ from ecommerce_analytics.schemas import EventRecord
 
 logger = logging.getLogger(__name__)
 
+# Kafka error code 3: the topic does not exist yet. On a fresh broker it is
+# created by the first produced event, so the consumer keeps polling.
+UNKNOWN_TOPIC_OR_PART = 3
+
 
 @dataclass(frozen=True)
 class ConsumerSettings:
@@ -75,6 +79,10 @@ class KafkaEventConsumer:
 
         err = msg.error()
         if err is not None:
+            code = getattr(err, "code", None)
+            if callable(code) and code() == UNKNOWN_TOPIC_OR_PART:
+                logger.warning("Waiting for Kafka topic: %s", err)
+                return False
             raise KafkaConsumeError(f"Kafka returned an error: {err}")
 
         payload = msg.value()
