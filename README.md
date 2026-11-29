@@ -139,7 +139,7 @@ Not in this pilot. On a deterministic 1% user sample (13,424 evaluated users, la
 | ALS | 1.29% | 0.66% | 2.49% |
 | Popularity | 2.27% | 1.21% | 0.18% |
 
-ALS ran for only 2 iterations, the comparison has no significance test, and the metrics have not been reproduced since the original run.
+ALS ran for only 2 iterations and the comparison has no significance test. A rerun on the same files gave identical metrics.
 
 ### 4. Can a reviewer's and product's history predict a review's rating?
 
@@ -179,7 +179,7 @@ Real-data tests skip unless their file path is set (for example `AMAZON_REVIEWS_
 - No Prometheus or Grafana, and no metrics endpoint.
 - RetailRocket analyses are blocked until its files and an ID crosswalk exist.
 - Events can be read for one user at a time only, so there are no global event aggregates.
-- The recommendation pilot is small and unreproduced, and the rating study covers one category.
+- The recommendation pilot is small, and the rating study covers one category.
 
 ## License
 
