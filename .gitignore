@@ -21,3 +21,6 @@ dist/
 *.egg-info/
 .coverage
 .ruff_cache/
+
+# Local datasets
+data/
