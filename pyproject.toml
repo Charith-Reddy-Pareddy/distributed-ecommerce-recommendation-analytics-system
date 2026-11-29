@@ -14,6 +14,7 @@ dependencies = [
     "pymongo>=4.13,<5.0",
     "elasticsearch[async]>=8.17,<9.0",
     "cassandra-driver>=3.29,<4.0",
+    "duckdb>=1.1,<2.0",
 ]
 
 [project.optional-dependencies]
@@ -31,6 +32,9 @@ rating-sensitivity = "ecommerce_analytics.rating_sensitivity:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
+
+[tool.setuptools.package-data]
+ecommerce_analytics = ["sql/*.sql"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
