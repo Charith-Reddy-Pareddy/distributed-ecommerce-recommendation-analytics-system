@@ -8,6 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <style>
       :root {
         color-scheme: light;
@@ -83,6 +84,10 @@
       .product-meta { display: block; }
       .product-price { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
       .activity-panel { margin-top: 16px; }
+      .chart-box { position: relative; height: 260px; }
+      details { margin-top: 12px; color: var(--muted); font-size: 12px; }
+      summary { width: fit-content; cursor: pointer; }
+      pre { margin: 8px 0 0; padding: 12px; overflow-x: auto; border-radius: 5px; color: var(--ink); background: var(--blue-soft); font: 12px/1.5 var(--mono); }
       :focus-visible { outline: 2px solid var(--blue-bar); outline-offset: 2px; }
       @media (max-width: 900px) {
         .layout { padding-inline: 24px; }
@@ -123,6 +128,7 @@
           <a href="#overview" aria-current="page">Overview</a>
           <a href="#catalog">Catalog</a>
           <a href="#ratings">Ratings</a>
+          <a href="#trends">Trends</a>
           <a href="#recommendations">Recommendations</a>
           <a href="#activity">Activity</a>
         </nav>
@@ -164,6 +170,12 @@
             <div><dt>Mean rating</dt><dd><span id="rating-average">—</span> <span>of 5</span></dd></div>
           </dl>
           <div id="rating-results" class="empty" role="status" aria-live="polite">Loading review ratings…</div>
+        </section>
+        <section class="panel activity-panel" id="trends" aria-labelledby="trend-title">
+          <div class="panel-head"><div><h2 id="trend-title">Reviews per month</h2><p>Review count by calendar month, months with no reviews shown as zero.</p></div><span class="source">DuckDB SQL</span></div>
+          <div class="chart-box" hidden><canvas id="trend-chart" role="img" aria-label="Line chart of Amazon reviews per month"></canvas></div>
+          <div id="trend-status" class="empty" role="status" aria-live="polite">Loading monthly reviews…</div>
+          <details hidden><summary>Show SQL</summary><pre id="trend-sql"></pre></details>
         </section>
         <section class="panel activity-panel" id="activity" aria-labelledby="activity-title">
           <div class="panel-head"><div><h2 id="activity-title">Event history</h2><p>Recent events for one user, written by the Kafka consumer.</p></div><span class="source">Kafka, Cassandra</span></div>
@@ -455,8 +467,83 @@
           recommendationButton.disabled = false;
         }
       });
+      function fillMonths(rows) {
+        const counts = new Map(rows.map((row) => [row.month, row.reviews]));
+        const [y0, m0] = rows[0].month.split("-").map(Number);
+        const [y1, m1] = rows[rows.length - 1].month.split("-").map(Number);
+        const months = [];
+        for (let y = y0, m = m0; y < y1 || (y === y1 && m <= m1); m === 12 ? (y++, m = 1) : m++) {
+          const key = `${y}-${String(m).padStart(2, "0")}`;
+          months.push({ month: key, reviews: counts.get(key) ?? 0 });
+        }
+        return months;
+      }
+
+      async function loadTrend() {
+        const status = document.querySelector("#trend-status");
+        const box = document.querySelector("#trends .chart-box");
+        const sql = document.querySelector("#trends details");
+        try {
+          if (typeof Chart === "undefined") throw new Error("Chart.js did not load");
+          const res = await fetch("/metrics/sql/reviews_by_month", { headers: { Accept: "application/json" } });
+          if (!res.ok) throw new Error("Trend request failed");
+          const data = await res.json();
+          if (!Array.isArray(data.rows) || !data.rows.length) throw new Error("No monthly rows");
+          const months = fillMonths(data.rows);
+          box.hidden = false;
+          status.hidden = true;
+          new Chart(document.querySelector("#trend-chart"), {
+            type: "line",
+            data: {
+              labels: months.map((row) => row.month),
+              datasets: [{
+                label: "Reviews",
+                data: months.map((row) => row.reviews),
+                borderColor: "#3f7cb5",
+                backgroundColor: "rgba(156, 195, 228, .25)",
+                borderWidth: 2,
+                fill: true,
+                pointRadius: 0,
+                pointHoverRadius: 4,
+                tension: .2,
+              }],
+            },
+            options: {
+              maintainAspectRatio: false,
+              interaction: { mode: "index", intersect: false },
+              plugins: {
+                legend: { display: false },
+                tooltip: { callbacks: { label: (ctx) => ` ${ctx.parsed.y.toLocaleString()} reviews` } },
+              },
+              scales: {
+                x: {
+                  grid: { display: false },
+                  ticks: {
+                    color: "#5d6d7c",
+                    autoSkip: false,
+                    maxRotation: 0,
+                    callback(value) {
+                      const [year, month] = this.getLabelForValue(value).split("-");
+                      return month === "01" && year % 4 === 0 ? year : "";
+                    },
+                  },
+                },
+                y: { beginAtZero: true, grid: { color: "#eef2f6" }, border: { display: false }, ticks: { color: "#5d6d7c" } },
+              },
+            },
+          });
+          document.querySelector("#trend-sql").textContent = data.sql.trim();
+          sql.hidden = false;
+        } catch {
+          box.hidden = true;
+          status.hidden = false;
+          status.textContent = "Monthly reviews are unavailable. Check the real review data path and product service.";
+        }
+      }
+
       loadCount();
       loadRatings();
+      loadTrend();
     </script>
   </body>
 </html>
