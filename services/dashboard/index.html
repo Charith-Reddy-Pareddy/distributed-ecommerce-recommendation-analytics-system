@@ -177,6 +177,12 @@
           <div id="trend-status" class="empty" role="status" aria-live="polite">Loading monthly reviews…</div>
           <details hidden><summary>Show SQL</summary><pre id="trend-sql"></pre></details>
         </section>
+        <section class="panel activity-panel" id="categories" aria-labelledby="category-title">
+          <div class="panel-head"><div><h2 id="category-title">Ratings by category</h2><p>Share of each star rating within a catalog category.</p></div><span class="source">DuckDB SQL</span></div>
+          <div class="chart-box" hidden><canvas id="category-chart" role="img" aria-label="Stacked bar chart of star rating shares by category"></canvas></div>
+          <div class="empty" role="status" aria-live="polite">Loading category ratings…</div>
+          <details hidden><summary>Show SQL</summary><pre></pre></details>
+        </section>
         <section class="panel activity-panel" id="activity" aria-labelledby="activity-title">
           <div class="panel-head"><div><h2 id="activity-title">Event history</h2><p>Recent events for one user, written by the Kafka consumer.</p></div><span class="source">Kafka, Cassandra</span></div>
           <form class="data-form" id="event-form">
@@ -541,9 +547,79 @@
         }
       }
 
+      // Fetch a named SQL query, then let draw() render it inside the panel.
+      async function sqlPanel(name, panelId, draw) {
+        const panel = document.querySelector(panelId);
+        const status = panel.querySelector(".empty");
+        const box = panel.querySelector(".chart-box");
+        const sql = panel.querySelector("details");
+        try {
+          if (typeof Chart === "undefined") throw new Error("Chart.js did not load");
+          const res = await fetch(`/metrics/sql/${name}`, { headers: { Accept: "application/json" } });
+          if (!res.ok) throw new Error(`${name} request failed`);
+          const data = await res.json();
+          if (!Array.isArray(data.rows) || !data.rows.length) throw new Error(`No ${name} rows`);
+          if (box) box.hidden = false;
+          status.hidden = true;
+          draw(data.rows, panel);
+          sql.querySelector("pre").textContent = data.sql.trim();
+          sql.hidden = false;
+        } catch {
+          if (box) box.hidden = true;
+          status.hidden = false;
+          status.textContent = "This chart is unavailable. Check the real data files and product service.";
+        }
+      }
+
+      const STAR_COLORS = ["#c96b5c", "#e6ad9f", "#d5dbe1", "#9cc3e4", "#3f7cb5"];
+      const axis = { color: "#5d6d7c" };
+
+      function drawCategories(rows) {
+        const label = (text) => {
+          const words = (text.charAt(0).toUpperCase() + text.slice(1)).split(" ");
+          if (words.length < 4) return words.join(" ");
+          const half = Math.ceil(words.length / 2);
+          return [words.slice(0, half).join(" "), words.slice(half).join(" ")];
+        };
+        new Chart(document.querySelector("#category-chart"), {
+          type: "bar",
+          data: {
+            labels: rows.map((row) => label(row.category)),
+            datasets: [1, 2, 3, 4, 5].map((star) => ({
+              label: `${star} ${star === 1 ? "star" : "stars"}`,
+              data: rows.map((row) => row[`stars_${star}`] / row.reviews * 100),
+              counts: rows.map((row) => row[`stars_${star}`]),
+              backgroundColor: STAR_COLORS[star - 1],
+              borderColor: "#fff",
+              borderWidth: { left: 2, right: 0, top: 0, bottom: 0 },
+              borderSkipped: false,
+              barThickness: 22,
+            })),
+          },
+          options: {
+            indexAxis: "y",
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { position: "bottom", labels: { color: "#5d6d7c", boxWidth: 12, boxHeight: 12 } },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => ` ${ctx.dataset.label}: ${ctx.parsed.x.toFixed(1)}% (${ctx.dataset.counts[ctx.dataIndex].toLocaleString()})`,
+                  footer: (items) => `Mean rating ${rows[items[0].dataIndex].mean_rating.toFixed(2)}`,
+                },
+              },
+            },
+            scales: {
+              x: { stacked: true, max: 100, grid: { color: "#eef2f6" }, border: { display: false }, ticks: { ...axis, callback: (v) => `${v}%` } },
+              y: { stacked: true, grid: { display: false }, ticks: axis },
+            },
+          },
+        });
+      }
+
       loadCount();
       loadRatings();
       loadTrend();
+      sqlPanel("ratings_by_category", "#categories", drawCategories);
     </script>
   </body>
 </html>
