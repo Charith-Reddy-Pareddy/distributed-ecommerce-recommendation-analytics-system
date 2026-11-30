@@ -102,8 +102,9 @@ def get_sql_metric(name: str) -> SqlResult:
     if name not in QUERIES:
         raise HTTPException(status_code=404, detail="Unknown query")
     reviews = Path(os.environ.get("AMAZON_REVIEWS_PATH", "data/catalog_reviews.csv"))
+    products = Path(os.environ.get("AMAZON_PRODUCTS_PATH", "data/amazon_products.json"))
     try:
-        rows = run_query(name, reviews)
+        rows = run_query(name, reviews, products)
     except (OSError, ValueError) as exc:
         raise HTTPException(
             status_code=503, detail="Amazon review data is unavailable"
