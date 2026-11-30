@@ -23,5 +23,7 @@ def run_query(name: str, reviews: Path) -> list[dict]:
         cur = con.execute(query_text(name), {"reviews": str(reviews)})
         cols = [col[0] for col in cur.description]
         return [dict(zip(cols, row)) for row in cur.fetchall()]
+    except duckdb.Error as exc:
+        raise ValueError(f"Query {name} failed: {exc}") from exc
     finally:
         con.close()

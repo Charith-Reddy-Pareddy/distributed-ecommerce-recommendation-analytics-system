@@ -53,6 +53,12 @@ class RatingBucket(BaseModel):
     count: int = Field(strict=True, ge=0)
 
 
+class SqlResult(BaseModel):
+    query: str
+    sql: str
+    rows: list[dict[str, str | int | float | None]]
+
+
 class AmazonRatingDistribution(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

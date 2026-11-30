@@ -8,8 +8,9 @@ from fastapi import Depends, FastAPI, HTTPException, Path as IdPath, Query, Requ
 from fastapi.staticfiles import StaticFiles
 from pymongo import AsyncMongoClient
 
-from ecommerce_analytics.dashboard_metrics import AmazonRatingDistribution
+from ecommerce_analytics.dashboard_metrics import AmazonRatingDistribution, SqlResult
 from ecommerce_analytics.review_metrics import amazon_rating_distribution
+from ecommerce_analytics.review_sql import QUERIES, query_text, run_query
 from services.product_service.app.catalog import MongoProductRepository, ProductRepository
 from services.product_service.app.schemas import ProductCreate, ProductOut
 from services.product_service.app.search import ElasticsearchProductIndex, ProductIndex
@@ -94,6 +95,20 @@ def get_amazon_rating_distribution() -> AmazonRatingDistribution:
         raise HTTPException(
             status_code=503, detail="Amazon review data is unavailable"
         ) from exc
+
+
+@app.get("/metrics/sql/{name}", response_model=SqlResult)
+def get_sql_metric(name: str) -> SqlResult:
+    if name not in QUERIES:
+        raise HTTPException(status_code=404, detail="Unknown query")
+    reviews = Path(os.environ.get("AMAZON_REVIEWS_PATH", "data/catalog_reviews.csv"))
+    try:
+        rows = run_query(name, reviews)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(
+            status_code=503, detail="Amazon review data is unavailable"
+        ) from exc
+    return SqlResult(query=name, sql=query_text(name), rows=rows)
 
 
 @app.get("/products/search", response_model=list[ProductOut])
